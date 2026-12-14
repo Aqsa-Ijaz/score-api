@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: score-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: score-api
+  template:
+    metadata:
+      labels:
+        app: score-api
+    spec:
+      containers:
+        - name: score-api
+          image: registry.gitlab.com/aq-group4365750/score1-api:70396e97
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            periodSeconds: 5
