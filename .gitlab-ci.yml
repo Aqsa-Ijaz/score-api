@@ -61,6 +61,9 @@ kubernetes_test:
         "score-api=$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" -o yaml \
         < k8s/deployment.yaml > deployment-ci.yaml
     - docker exec -i cluster kubectl apply -f - < deployment-ci.yaml
+    - docker exec -i cluster kubectl apply -f - < k8s/service.yaml
+    - docker exec cluster kubectl get service score-api
+    - docker exec cluster kubectl rollout status deployment/score-api --timeout=180s
     - |
       for attempt in $(seq 1 15); do
         if docker exec cluster kubectl exec deployment/score-api -- node -e \
