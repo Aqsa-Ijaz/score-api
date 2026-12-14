@@ -13,5 +13,8 @@ test:
     DOCKER_HOST: "tcp://docker:2376"
     DOCKER_TLS_CERTDIR: "/certs"
   script:
+     script:
     - docker build -t score-api .
-    - docker run --rm score-api
+    - docker run --rm score-api npm test
+    - docker run -d --name score-api-server score-api
+    - docker run --rm --network container:score-api-server score-api node -e "fetch('http://127.0.0.1:3000/health').then(async r => { if (!r.ok || (await r.json()).status !== 'ok') process.exit(1); console.log('Health check passed'); })"
