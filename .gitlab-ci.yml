@@ -78,7 +78,6 @@ kubernetes_test:
 
         sleep 2
       done
-
     - docker exec -i cluster kubectl apply -f - < k8s/service.yaml
     - docker exec cluster kubectl rollout status deployment/score-api --timeout=180s
     - |
