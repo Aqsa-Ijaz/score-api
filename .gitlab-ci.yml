@@ -33,3 +33,49 @@ docker_build:
     - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
     - docker tag score-api "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
     - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+    
+    kubernetes_test:
+  stage: deploy
+  needs: [docker_build]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  image: docker:29-cli
+  services:
+    - name: docker:29-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: "tcp://docker:2376"
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    - docker run -d --privileged --name cluster rancher/k3s:v1.32.3-k3s1 server --disable=traefik
+    - |
+      for attempt in $(seq 1 60); do
+        if docker exec cluster kubectl get node -o name 2>/dev/null | grep -q '^node/'; then
+          break
+        fi
+        sleep 2
+      done
+    - docker exec cluster kubectl wait --for=condition=Ready node --all --timeout=120s
+    - |
+      docker exec -i cluster kubectl set image --local -f - \
+        "score-api=$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" -o yaml \
+        < k8s/deployment.yaml > deployment-ci.yaml
+    - docker exec -i cluster kubectl apply -f - < deployment-ci.yaml
+    - docker exec -i cluster kubectl apply -f - < k8s/service.yaml
+    - docker exec cluster kubectl rollout status deployment/score-api --timeout=180s
+    - |
+      docker exec cluster kubectl exec deployment/score-api -- node -e '
+        async function verifyScore() {
+          const response = await fetch("http://score-api/results", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ passed: 8, total: 10 })
+          });
+          const result = await response.json();
+          if (!response.ok || result.percentage !== 80) {
+            throw new Error("Unexpected score: " + JSON.stringify(result));
+          }
+          console.log("Kubernetes API test passed: 8 out of 10 returned 80");
+        }
+        verifyScore().catch(error => { console.error(error); process.exit(1); });
+      '
