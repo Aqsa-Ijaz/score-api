@@ -2,3 +2,16 @@ test:
   image: node:26
   script:
     - npm test
+
+    docker_build:
+  needs: [test]
+  image: docker:29-cli
+  services:
+    - name: docker:29-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: "tcp://docker:2376"
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    - docker build -t score-api .
+    - docker run --rm score-api
